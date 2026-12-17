@@ -25,7 +25,14 @@ jobs:
         run: ./scripts/fetch-sources.sh
 
       - name: Build host QEMU + deps
-        run: ./scripts/build-native.sh
+        run: ./scripts/build-native.sh 2>&1 | tee /tmp/build-native.log
+
+      - name: Annotate failure
+        if: failure()
+        run: |
+          [ -f /tmp/build-native.log ] && tail -n 40 /tmp/build-native.log | while IFS= read -r l; do
+            echo "::error title=build-native::$l"
+          done
 
       - name: Boot tests (T-H2 SeaBIOS, T-H3 OVMF → UEFI Shell)
         run: ./scripts/run-uefi-test.sh
@@ -57,7 +64,20 @@ jobs:
         run: ./scripts/fetch-sources.sh
 
       - name: Cross-build QEMU for aarch64-android
-        run: ./scripts/build-android.sh
+        run: ./scripts/build-android.sh 2>&1 | tee /tmp/build-android.log
+
+      # Job logs live on blocked blob storage for the sandbox; surface the
+      # failure directly as annotations (readable via the Actions API).
+      - name: Annotate failure
+        if: failure()
+        run: |
+          if [ -f /tmp/build-android.log ]; then
+            tail -n 40 /tmp/build-android.log | while IFS= read -r l; do
+              echo "::error title=build-android::$l"
+            done
+          else
+            echo "::error title=build-android::no log produced (died before tee?)"
+          fi
 
       - name: Package firmware assets + qemu jniLibs
         run: |
