@@ -103,7 +103,7 @@ jobs:
              || { echo "::error::NDK 27.3 android30 wrapper missing"; exit 1; }
 
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
+        run: ./gradlew :app:assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
 
       - name: Verify APK contents
         run: |
