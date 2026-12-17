@@ -83,14 +83,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK packages (cmake, platform, build-tools, ndk)
+      # Runners ship a full Android SDK + NDK 27 (also used by our qemu
+      # cross build via ANDROID_NDK_HOME) — no setup-android action needed.
+      - name: Free disk space + install SDK bits
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "cmake;3.22.1" "platforms;android-34" \
-                    "build-tools;34.0.0" "ndk;26.1.10909125"
+          sudo rm -rf /usr/local/lib/android/sdk/emulator \
+                      /usr/local/lib/android/sdk/system-images \
+                      /usr/local/lib/android/sdk/sources \
+                      /usr/share/dotnet /opt/ghc 2>/dev/null || true
+          df -h / | tail -1
+          SDKMANAGER=""
+          for c in "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+                   "$ANDROID_HOME/tools/bin/sdkmanager" \
+                   "$(command -v sdkmanager || true)"; do
+            [ -n "$c" ] && [ -x "$c" ] && SDKMANAGER="$c" && break
+          done
+          [ -n "$SDKMANAGER" ] || { echo "::error::sdkmanager not found"; exit 1; }
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install_installed \
+            "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" \
+            > /tmp/sdkmanager.log 2>&1 || {
+              tail -30 /tmp/sdkmanager.log
+              exit 1
+            }
+          echo "SDK ready: $ANDROID_HOME"
 
       - uses: gradle/actions/setup-gradle@v3
         with:
@@ -112,7 +128,8 @@ jobs:
         if: failure()
         run: |
           # GitHub keeps max 10 annotations/step — emit ONE joined message.
-          for f in /tmp/build-android.log /tmp/build-native.log; do
+          echo "::error title=df::$(df -h / | tail -1)"
+          for f in /tmp/sdkmanager.log /tmp/build-android.log /tmp/build-native.log; do
             if [ -f "$f" ]; then
               msg=$(tail -n 120 "$f" | sed 's/\r$//' | tr '\n' '\v' | sed 's/\v/ | /g')
               echo "::error title=$(basename "$f") tail::$msg"

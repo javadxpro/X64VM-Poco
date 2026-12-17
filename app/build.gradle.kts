@@ -6,6 +6,9 @@ plugins {
 android {
     namespace = "org.x64vm"
     compileSdk = 34
+    // Preinstalled on GitHub runners and installable via SDK manager;
+    // keeps CI from downloading a second 2.5 GB NDK.
+    ndkVersion = "27.3.13750724"
 
     defaultConfig {
         applicationId = "org.x64vm"
