@@ -44,9 +44,8 @@ jobs:
         if: failure()
         run: |
           if [ -f /tmp/build-native.log ]; then
-            tail -n 40 /tmp/build-native.log | while IFS= read -r l; do
-              echo "::error title=build-native::$l"
-            done
+            msg=$(tail -n 120 /tmp/build-native.log | sed 's/\r$//' | tr '\n' '\v' | sed 's/\v/ | /g')
+            echo "::error title=build-native tail::$msg"
           fi
 
   # --------------------------------------------------------------- android APK
@@ -106,15 +105,10 @@ jobs:
       - name: Annotate failure
         if: failure()
         run: |
-          for f in /tmp/build-android.log; do
+          # GitHub keeps max 10 annotations/step — emit ONE joined message.
+          for f in /tmp/build-android.log /tmp/build-native.log; do
             if [ -f "$f" ]; then
-              tail -n 40 "$f" | while IFS= read -r l; do
-                echo "::error title=ci::$l"
-              done
+              msg=$(tail -n 120 "$f" | sed 's/\r$//' | tr '\n' '\v' | sed 's/\v/ | /g')
+              echo "::error title=$(basename "$f") tail::$msg"
             fi
           done
-          if [ -f /tmp/build-native.log ]; then
-            tail -n 40 /tmp/build-native.log | while IFS= read -r l; do
-              echo "::error title=ci::$l"
-            done
-          fi
