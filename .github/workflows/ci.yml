@@ -26,14 +26,6 @@ jobs:
 
       - name: Build host QEMU + deps
         run: ./scripts/build-native.sh 2>&1 | tee /tmp/build-native.log
-
-      - name: Annotate failure
-        if: failure()
-        run: |
-          [ -f /tmp/build-native.log ] && tail -n 40 /tmp/build-native.log | while IFS= read -r l; do
-            echo "::error title=build-native::$l"
-          done
-
       - name: Boot tests (T-H2 SeaBIOS, T-H3 OVMF → UEFI Shell)
         run: ./scripts/run-uefi-test.sh
 
@@ -47,6 +39,15 @@ jobs:
           name: boot-evidence
           path: .deps/evidence/
           if-no-files-found: ignore
+
+      - name: Annotate failure
+        if: failure()
+        run: |
+          if [ -f /tmp/build-native.log ]; then
+            tail -n 40 /tmp/build-native.log | while IFS= read -r l; do
+              echo "::error title=build-native::$l"
+            done
+          fi
 
   # --------------------------------------------------------------- android APK
   # aarch64-android QEMU + JNI glue + Kotlin app → debug APK artifact.
@@ -66,18 +67,6 @@ jobs:
       - name: Cross-build QEMU for aarch64-android
         run: ./scripts/build-android.sh 2>&1 | tee /tmp/build-android.log
 
-      # Job logs live on blocked blob storage for the sandbox; surface the
-      # failure directly as annotations (readable via the Actions API).
-      - name: Annotate failure
-        if: failure()
-        run: |
-          if [ -f /tmp/build-android.log ]; then
-            tail -n 40 /tmp/build-android.log | while IFS= read -r l; do
-              echo "::error title=build-android::$l"
-            done
-          else
-            echo "::error title=build-android::no log produced (died before tee?)"
-          fi
 
       - name: Package firmware assets + qemu jniLibs
         run: |
@@ -111,3 +100,21 @@ jobs:
           name: X64VM-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      # Keep last: surfaces any earlier step's log (blocked blob storage)
+      # as annotations readable via the Actions API.
+      - name: Annotate failure
+        if: failure()
+        run: |
+          for f in /tmp/build-android.log; do
+            if [ -f "$f" ]; then
+              tail -n 40 "$f" | while IFS= read -r l; do
+                echo "::error title=ci::$l"
+              done
+            fi
+          done
+          if [ -f /tmp/build-native.log ]; then
+            tail -n 40 /tmp/build-native.log | while IFS= read -r l; do
+              echo "::error title=ci::$l"
+            done
+          fi
