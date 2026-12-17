@@ -100,8 +100,9 @@ bool VmRuntime::spawn(std::string* err) {
 
 bool VmRuntime::qmp_connect(std::string* err) {
   const std::string sock = cfg_.work_dir + "/qmp.sock";
-  // QEMU creates the socket quickly after spawn; retry up to ~3 s.
-  for (int i = 0; i < 30; i++) {
+  // QEMU creates the socket early in its init; retry up to ~10 s — a cold
+  // first exec on a phone (66 MB binary, page-in) can exceed 3 s.
+  for (int i = 0; i < 100; i++) {
     if (qmp_.connect(sock, 500)) return true;
     if (state_ == VmState::Stopped) break;  // child died already
     usleep(100 * 1000);
@@ -161,6 +162,12 @@ bool VmRuntime::start(std::string* err) {
           msg += "; qemu ran but never opened the socket (killed after timeout)";
         }
       }
+      struct stat sb;
+      const std::string sock_path = cfg_.work_dir + "/qmp.sock";
+      if (stat(sock_path.c_str(), &sb) == 0)
+        msg += "; qmp.sock existed (qemu got into init)";
+      else
+        msg += "; qmp.sock never created (died before/during early init)";
       std::string tail = read_file_tail(cfg_.work_dir + "/qemu-stderr.log", 600);
       if (!tail.empty()) msg += "\nstderr: " + tail;
       std::lock_guard<std::mutex> e(err_mu_);
