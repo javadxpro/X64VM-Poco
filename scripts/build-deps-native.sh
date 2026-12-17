@@ -16,22 +16,7 @@ if have_pc glib-2.0 && have_pc pixman-1 && have_pc zlib && have_pc libpcre2-8; t
   exit 0
 fi
 
-if ! command -v pkg-config >/dev/null 2>&1; then
-  log "pkgconf"
-  # Debian: keep /usr paths in .pc (stripped -I/-L was a real bug there);
-  # Termux/other: use pkgconf's $PREFIX-aware defaults instead.
-  PKGCONF_SYS=()
-  if [ -d /usr/include ]; then
-    _libdir="/usr/lib/$(uname -m)-linux-gnu"
-    [ -d "$_libdir" ] || _libdir=/usr/lib
-    PKGCONF_SYS=(-Dwith-system-includedir=/usr/include -Dwith-system-libdir="$_libdir")
-  fi
-  meson setup "$SRC/pkgconf-build" "$SRC/pkgconf" --prefix="$PREFIX_HOST" --buildtype=release \
-      "${PKGCONF_SYS[@]}" >/dev/null
-  ninja -C "$SRC/pkgconf-build" >/dev/null && ninja -C "$SRC/pkgconf-build" install >/dev/null
-  ln -sf pkgconf "$PREFIX_HOST/bin/pkg-config"
-  ok "pkgconf installed"
-fi
+ensure_host_pkgconfig
 
 log "zlib"
 ( cd "$SRC/zlib" && make -s distclean >/dev/null 2>&1 || true

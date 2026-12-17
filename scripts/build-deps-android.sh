@@ -7,6 +7,7 @@ PB="$(ndk_clang_dir)"
 [ -x "$PB/bin/aarch64-linux-android30-clang" ] || die "NDK missing — run scripts/fetch-sources.sh"
 CCW="$PB/bin/aarch64-linux-android30-clang"
 mkdir -p "$PREFIX_ARM64"
+ensure_host_pkgconfig   # meson cross file references $PREFIX_HOST/bin/pkg-config
 use_arm64_prefix
 export AR="$PB/bin/llvm-ar" RANLIB="$PB/bin/llvm-ranlib" NM="$PB/bin/llvm-nm"
 

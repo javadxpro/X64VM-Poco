@@ -30,6 +30,34 @@ ensure_venv() {
   export PATH="$VENV/bin:$PATH"
 }
 
+# Bootstrap host pkg-config into .deps/prefix (needed by meson cross files).
+# Idempotent; Debian keeps /usr paths in .pc files, Termux/CI use defaults.
+ensure_host_pkgconfig() {
+  if command -v pkg-config >/dev/null 2>&1; then return 0; fi
+  ensure_venv
+  mkdir -p "$PREFIX_HOST/bin"
+  local sys=()
+  if [ -d /usr/include ]; then
+    local libdir="/usr/lib/$(uname -m)-linux-gnu"
+    [ -d "$libdir" ] || libdir=/usr/lib
+    sys=(-Dwith-system-includedir=/usr/include -Dwith-system-libdir="$libdir")
+  fi
+  log "bootstrapping host pkgconf"
+  if [ ! -f "$SRC/pkgconf-build/build.ninja" ]; then
+    meson setup "$SRC/pkgconf-build" "$SRC/pkgconf" \
+      --prefix="$PREFIX_HOST" --buildtype=release "${sys[@]}" >/dev/null
+  fi
+  ninja -C "$SRC/pkgconf-build" >/dev/null
+  ninja -C "$SRC/pkgconf-build" install >/dev/null
+  ln -sf pkgconf "$PREFIX_HOST/bin/pkg-config"
+  # pkgconf links libpkgconf.so.8 from the prefix — verify with it on the path
+  local ld="$PREFIX_HOST/lib/x86_64-linux-gnu:$PREFIX_HOST/lib"
+  local ver
+  ver=$(LD_LIBRARY_PATH="$ld" "$PREFIX_HOST/bin/pkg-config" --version) \
+    || die "host pkg-config is broken (libpkgconf.so.8?)"
+  ok "host pkg-config $ver"
+}
+
 # Host pkg-config + libs (only when the caller asked for the host env)
 use_host_prefix() {
   export PATH="$PREFIX_HOST/bin:$PATH"
