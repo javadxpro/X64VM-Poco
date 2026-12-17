@@ -12,7 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
-import android.os.StorageManager
+import android.os.StatFs
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -207,11 +207,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         Thread {
             try {
                 // free-space guard: need ISO size + disk headroom
-                val sm = getSystemService(Context.STORAGE_SERVICE) as StorageManager
                 val needed = contentResolver.openInputStream(uri)?.use { it.available().toLong() }
                     ?: 0L
-                val alloc = sm.getAllocatableBytes(filesDir.toPath())
-                if (needed * 2 > alloc) {
+                val free = StatFs(filesDir.path).availableBytes
+                if (needed * 2 > free) {
                     ui.post { toast("Not enough storage for ISO copy") }
                     return@Thread
                 }

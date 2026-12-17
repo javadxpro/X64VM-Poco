@@ -6,7 +6,7 @@ package org.x64vm
  * All native methods are implemented in native/x64vm/jni/x64vm_jni.cpp.
  * One [X64Vm] instance == one QEMU process.
  */
-class X64Vm private constructor() {
+class X64Vm {
 
     /** RGBA frame delivery (M1 screendump path; M4 switches the producer). */
     interface FrameCallback {

@@ -42,6 +42,13 @@ android {
             isMinifyEnabled = false
         }
     }
+    packaging {
+        jniLibs {
+            // REQUIRED: libqemu-*.so are exec'd (chmod +x in nativeLibraryDir),
+            // so they must be extracted as real files, not loaded from the APK.
+            useLegacyPackaging = true
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

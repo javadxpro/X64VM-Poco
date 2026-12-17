@@ -8,8 +8,7 @@
     <application
         android:label="X64VM"
         android:allowBackup="false"
-        android:theme="@android:style/Theme.Material.Light.DarkActionBar"
-        android:extractNativeLibs="true">
+        android:theme="@android:style/Theme.Material.Light.DarkActionBar">
         <activity
             android:name=".MainActivity"
             android:exported="true"
