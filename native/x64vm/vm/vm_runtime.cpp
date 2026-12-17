@@ -11,8 +11,10 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 namespace x64vm {
@@ -35,6 +37,26 @@ static void log_line(const std::function<void(const std::string&)>& fn,
   if (fn) fn(s);
 }
 
+// Tail of a log file for failure reports (spawn/exec diagnostics).
+static std::string read_file_tail(const std::string& path, size_t max_bytes) {
+  std::ifstream f(path, std::ios::binary);
+  if (!f) return "";
+  f.seekg(0, std::ios::end);
+  std::streamoff sz = f.tellg();
+  if (sz <= 0) return "";
+  if (sz > (std::streamoff)max_bytes)
+    f.seekg(-(std::streamoff)max_bytes, std::ios::end);
+  else
+    f.seekg(0, std::ios::beg);
+  std::string s((std::istreambuf_iterator<char>(f)),
+                std::istreambuf_iterator<char>());
+  if (!s.empty() && sz > (std::streamoff)max_bytes) {
+    size_t nl = s.find('\n');  // drop the partial first line after seek
+    if (nl != std::string::npos && nl + 1 < s.size()) s = s.substr(nl + 1);
+  }
+  return s;
+}
+
 bool VmRuntime::spawn(std::string* err) {
   const std::string sock = cfg_.work_dir + "/qmp.sock";
   unlink(sock.c_str());
@@ -51,8 +73,16 @@ bool VmRuntime::spawn(std::string* err) {
     if (getppid() == 1) _exit(1);  // raced with parent death
     int devnull = open("/dev/null", O_RDWR);
     if (devnull >= 0) {
-      dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2);
+      dup2(devnull, 0); dup2(devnull, 1);
       if (devnull > 2) close(devnull);
+    }
+    // stderr → work_dir/qemu-stderr.log: linker/exec errors must survive
+    // (they used to go to /dev/null, making handshake failures opaque).
+    int efd = open((cfg_.work_dir + "/qemu-stderr.log").c_str(),
+                   O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (efd >= 0) {
+      dup2(efd, 2);
+      if (efd > 2) close(efd);
     }
     std::vector<std::string> args_storage = cfg_.to_qemu_args();
     std::vector<char*> argv;
@@ -60,6 +90,8 @@ bool VmRuntime::spawn(std::string* err) {
     for (auto& s : args_storage) argv.push_back(const_cast<char*>(s.c_str()));
     argv.push_back(nullptr);
     execv(cfg_.qemu_binary.c_str(), argv.data());
+    dprintf(2, "execv(%s) failed: %s (errno=%d)\n", cfg_.qemu_binary.c_str(),
+            strerror(errno), errno);
     _exit(127);  // exec failed
   }
   pid_ = pid;
@@ -102,12 +134,39 @@ bool VmRuntime::start(std::string* err) {
     return false;
   }
   if (!qmp_connect(err)) {
-    // QEMU may be alive but unusable (e.g. socket never appeared): kill it.
+    // Diagnose before killing: did the child die (exec/linker/arg error) or
+    // is it alive with no socket? Append exit status + stderr tail so the
+    // failure is self-explaining instead of a bare handshake error.
     int p = pid_.load();
-    if (p > 0) { kill(p, SIGKILL); waitpid(p, nullptr, 0); pid_ = -1; }
-    reap_child();
+    int st = 0;
+    bool exited = false;
+    if (p > 0) {
+      for (int i = 0; i < 20 && !exited; ++i) {
+        if (waitpid(p, &st, WNOHANG) == p) { exited = true; break; }
+        usleep(50 * 1000);
+      }
+      if (!exited) { kill(p, SIGKILL); waitpid(p, &st, 0); }
+      pid_ = -1;
+    }
     if (state_ != VmState::Failed) state_ = VmState::Failed;
-    if (err) { std::lock_guard<std::mutex> e(err_mu_); last_error_ = *err; }
+    if (err) {
+      std::string msg = *err;
+      if (p > 0) {
+        if (exited) {
+          if (WIFEXITED(st))
+            msg += "; qemu exited: code " + std::to_string(WEXITSTATUS(st));
+          else if (WIFSIGNALED(st))
+            msg += "; qemu killed: signal " + std::to_string(WTERMSIG(st));
+        } else {
+          msg += "; qemu ran but never opened the socket (killed after timeout)";
+        }
+      }
+      std::string tail = read_file_tail(cfg_.work_dir + "/qemu-stderr.log", 600);
+      if (!tail.empty()) msg += "\nstderr: " + tail;
+      std::lock_guard<std::mutex> e(err_mu_);
+      last_error_ = msg;
+      *err = msg;
+    }
     return false;
   }
   state_ = VmState::Running;

@@ -139,7 +139,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 statusView.text = "error: bundled qemu missing at ${qemu.absolutePath}"
                 return
             }
-            qemu.setExecutable(true, false)
+            val chmodOk = qemu.setExecutable(true, false)
+            if (!qemu.canExecute()) {
+                statusView.text =
+                    "error: qemu not executable (chmod ok=$chmodOk): ${qemu.absolutePath}"
+                return
+            }
             File(qemuImgPath).setExecutable(true, false)
 
             val fwDir = File(filesDir, "firmware").apply { mkdirs() }
