@@ -1,0 +1,18 @@
+diff --git a/meson.build b/meson.build
+index c8e9865..08974ee 100644
+--- a/meson.build
++++ b/meson.build
+@@ -465,6 +465,13 @@ struct_members = [
+ ]
+ 
+ foreach m : struct_members
++  # Android/bionic: st_mtimensec/st_atimensec/st_ctimensec are preprocessor
++  # macros (st_*im.tv_nsec), so has_member() false-positives and glib then
++  # uses them against struct statx, which lacks those members. Skip the
++  # macro-only names on Android; the st_*im.tv_nsec checks below cover it.
++  if m[1].endswith('timensec') and cc.get_define('__ANDROID__') != ''
++    continue
++  endif
+   header_check_prefix = glib_conf_prefix
+   if m.length() == 3
+     header_check_prefix = header_check_prefix + m[2]

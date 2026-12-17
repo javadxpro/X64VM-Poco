@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- M1 needs no permissions: firmware and disks live in app-private
+         storage; the ISO picker (M2) will use the Storage Access Framework
+         (no storage permission). Thermal data needs no permission. -->
+
+    <application
+        android:label="X64VM"
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.Light.DarkActionBar"
+        android:extractNativeLibs="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

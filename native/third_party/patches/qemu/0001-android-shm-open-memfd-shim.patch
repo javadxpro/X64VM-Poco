@@ -1,0 +1,39 @@
+--- a/util/oslib-posix.c
++++ b/util/oslib-posix.c
+@@ -27,6 +27,36 @@
+  */
+ 
+ #include "qemu/osdep.h"
++
++/* Android/bionic has no POSIX shared memory (shm_open/shm_unlink).
++ * memfd_create(2) is the native Android equivalent: an anonymous,
++ * fd-backed memory object with identical semantics for this use case
++ * (unique name per call, ftruncate + mmap, freed on final close).
++ * Implemented via raw syscall so it works on every API level. */
++#ifdef __ANDROID__
++#include <sys/syscall.h>
++#include <linux/memfd.h>
++static int android_shm_open(const char *name, int oflag, mode_t mode)
++{
++    int fd = (int)syscall(__NR_memfd_create, name,
++                          (oflag & O_CLOEXEC) ? MFD_CLOEXEC : 0);
++    if (fd < 0) {
++        return -1;
++    }
++    /* memfd objects are anonymous: O_CREAT/O_EXCL need no namespace
++     * check, and mode is ignored (access is via the fd only). */
++    (void)mode;
++    return fd;
++}
++static int android_shm_unlink(const char *name)
++{
++    /* Anonymous memfd: no name to remove; freed on last close. */
++    (void)name;
++    return 0;
++}
++#define shm_open(name, oflag, mode) android_shm_open((name), (oflag), (mode))
++#define shm_unlink(name) android_shm_unlink((name))
++#endif /* __ANDROID__ */
+ #include <termios.h>
+ 
+ #include <glib/gprintf.h>

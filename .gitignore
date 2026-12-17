@@ -1,0 +1,14 @@
+# local tooling / fetched sources / build artifacts
+.venv/
+.deps/
+.gradle/
+.cxx/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+
+# QEMU binaries packaged into the APK (built by scripts/package-app-libs.sh)
+app/src/main/jniLibs/
