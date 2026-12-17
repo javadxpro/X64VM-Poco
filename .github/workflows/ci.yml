@@ -105,6 +105,32 @@ jobs:
       - name: Assemble debug APK
         run: gradle :app:assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
 
+      - name: Verify APK contents
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk)
+          SIZE=$(stat -c%s "$APK")
+          echo "APK size: $SIZE bytes"
+          unzip -l "$APK" > /tmp/apk-list.txt
+          cat /tmp/apk-list.txt
+          fail=0
+          for want in \
+            "lib/arm64-v8a/libqemu-system-x86_64.so" \
+            "lib/arm64-v8a/libqemu-img.so" \
+            "lib/arm64-v8a/libx64vm.so" \
+            "assets/firmware/edk2-x86_64-code.fd" \
+            "assets/firmware/edk2-i386-vars.fd"; do
+            if ! grep -q "$want" /tmp/apk-list.txt; then
+              echo "::error title=APK missing::$want"
+              fail=1
+            fi
+          done
+          # qemu alone is ~66 MB — anything under 40 MB means it's absent
+          if [ "$SIZE" -lt 40000000 ]; then
+            echo "::error title=APK too small::$SIZE bytes — qemu binaries missing?"
+            fail=1
+          fi
+          exit $fail
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
