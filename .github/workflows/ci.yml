@@ -103,7 +103,7 @@ jobs:
              || { echo "::error::NDK 27.3 android30 wrapper missing"; exit 1; }
 
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -119,7 +119,7 @@ jobs:
         run: |
           # GitHub keeps max 10 annotations/step — emit ONE joined message.
           echo "::error title=df::$(df -h / | tail -1)"
-          for f in /tmp/sdkmanager.log /tmp/build-android.log /tmp/build-native.log; do
+          for f in /tmp/gradle.log /tmp/build-android.log /tmp/build-native.log; do
             if [ -f "$f" ]; then
               msg=$(tail -n 120 "$f" | sed 's/\r$//' | tr '\n' '\v' | sed 's/\v/ | /g')
               echo "::error title=$(basename "$f") tail::$msg"
