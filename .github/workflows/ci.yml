@@ -75,8 +75,8 @@ jobs:
 
       - name: Package firmware assets + qemu jniLibs
         run: |
-          ./scripts/package-app-assets.sh
-          ./scripts/package-app-libs.sh
+          ./scripts/package-app-assets.sh 2>&1 | tee /tmp/package.log
+          ./scripts/package-app-libs.sh 2>&1 | tee -a /tmp/package.log
 
       - uses: actions/setup-java@v4
         with:
@@ -181,7 +181,7 @@ jobs:
         run: |
           # GitHub keeps max 10 annotations/step — emit ONE joined message.
           echo "::error title=df::$(df -h / | tail -1)"
-          for f in /tmp/gradle.log /tmp/build-android.log /tmp/build-native.log; do
+          for f in /tmp/gradle.log /tmp/build-android.log /tmp/build-native.log /tmp/package.log; do
             if [ -f "$f" ]; then
               msg=$(tail -n 120 "$f" | sed 's/\r$//' | tr '\n' '\v' | sed 's/\v/ | /g')
               echo "::error title=$(basename "$f") tail::$msg"

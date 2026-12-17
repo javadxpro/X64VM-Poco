@@ -18,7 +18,13 @@ cp -f "$BIOS/edk2-i386-vars.fd"   "$DEST/edk2-i386-vars.fd"
 # be passed via -L (see vm_config.cpp); without them qemu exits code 1 with
 # "failed to find romfile".
 for rom in vgabios-stdvga.bin kvmvapic.bin; do
-  [ -f "$BIOS/$rom" ] || die "missing rom $rom in $BIOS"
-  cp -f "$BIOS/$rom" "$DEST/$rom"
+  # Static ROMs live in the source pc-bios/; the build dir only stages
+  # generated files (edk2), so fall back to the source tree.
+  src=""
+  for c in "$BIOS/$rom" "$SRC/qemu/pc-bios/$rom"; do
+    if [ -f "$c" ]; then src="$c"; break; fi
+  done
+  [ -n "$src" ] || die "missing rom $rom (looked in $BIOS and $SRC/qemu/pc-bios)"
+  cp -f "$src" "$DEST/$rom"
 done
 ok "firmware assets: $(du -h "$DEST"/* | awk '{print $2}' | tr '\n' ' ')"
