@@ -150,10 +150,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             val fwDir = File(filesDir, "firmware").apply { mkdirs() }
             val fwCode = File(fwDir, "edk2-x86_64-code.fd")
             val fwVars = File(fwDir, "edk2-i386-vars.fd")
-            if (!fwCode.exists()) assets.open("firmware/edk2-x86_64-code.fd")
-                .use { inp -> fwCode.outputStream().use { inp.copyTo(it) } }
-            if (!fwVars.exists()) assets.open("firmware/edk2-i386-vars.fd")
-                .use { inp -> fwVars.outputStream().use { inp.copyTo(it) } }
+            for (name in listOf(
+                "edk2-x86_64-code.fd", "edk2-i386-vars.fd",
+                "vgabios-stdvga.bin", "kvmvapic.bin",
+            )) {
+                val f = File(fwDir, name)
+                if (!f.exists()) assets.open("firmware/$name")
+                    .use { inp -> f.outputStream().use { inp.copyTo(it) } }
+            }
 
             val work = File(filesDir, "vm").apply { mkdirs() }
 

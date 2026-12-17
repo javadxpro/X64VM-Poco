@@ -13,4 +13,12 @@ DEST="$X64VM_ROOT/app/src/main/assets/firmware"
 mkdir -p "$DEST"
 cp -f "$BIOS/edk2-x86_64-code.fd" "$DEST/edk2-x86_64-code.fd"
 cp -f "$BIOS/edk2-i386-vars.fd"   "$DEST/edk2-i386-vars.fd"
-ok "firmware assets: $(du -h "$DEST"/*.fd | awk '{print $2}' | tr '\n' ' ')"
+# QEMU option ROMs required at machine init by -vga std + pc/q35. The Android
+# build has no compiled-in datadir, so these must ship in assets/firmware and
+# be passed via -L (see vm_config.cpp); without them qemu exits code 1 with
+# "failed to find romfile".
+for rom in vgabios-stdvga.bin kvmvapic.bin; do
+  [ -f "$BIOS/$rom" ] || die "missing rom $rom in $BIOS"
+  cp -f "$BIOS/$rom" "$DEST/$rom"
+done
+ok "firmware assets: $(du -h "$DEST"/* | awk '{print $2}' | tr '\n' ' ')"

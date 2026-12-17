@@ -134,6 +134,8 @@ jobs:
           check "lib/arm64-v8a/libx64vm.so" 100000
           check "assets/firmware/edk2-x86_64-code.fd" 1000000
           check "assets/firmware/edk2-i386-vars.fd" 500000
+          check "assets/firmware/vgabios-stdvga.bin" 20000
+          check "assets/firmware/kvmvapic.bin" 500
           if [ "$SIZE" -lt 8000000 ]; then
             echo "::error title=APK too small::$SIZE bytes"
             fail=1

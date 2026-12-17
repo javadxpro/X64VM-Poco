@@ -52,6 +52,15 @@ std::vector<std::string> VmConfig::to_qemu_args() const {
     "-debugcon", "file:" + work_dir + "/uefi.log",
     "-global", "isa-debugcon.iobase=0x402",
   };
+  // Option ROMs (vgabios-stdvga.bin, kvmvapic.bin) live next to the firmware:
+  // assets/firmware on device, build/pc-bios on the host. Without -L the
+  // Android build has no datadir and dies during machine init with
+  // "failed to find romfile".
+  std::string bios_dir = fw_code;
+  auto slash = bios_dir.find_last_of('/');
+  if (slash != std::string::npos) bios_dir = bios_dir.substr(0, slash);
+  a.push_back("-L");
+  a.push_back(bios_dir);
   // boot order: ISO attached → cdrom first (Windows installer path)
   std::string order = "c";
   if (boot_from == "cdrom" || (boot_from == "auto" && !iso_image.empty()))
