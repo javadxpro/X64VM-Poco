@@ -58,7 +58,8 @@ CEOF
 log "pixman"
 meson setup "$SRC/pixman-build-arm64" "$SRC/pixman" --prefix="$PREFIX_ARM64" \
   --buildtype=release --cross-file "$CROSS_FILE" \
-  -Dtests=disabled -Ddemos=disabled -Dgtk=disabled -Dlibpng=disabled >/dev/null
+  -Dtests=disabled -Ddemos=disabled -Dgtk=disabled -Dlibpng=disabled \
+  -Ddefault_library=static >/dev/null
 ninja -C "$SRC/pixman-build-arm64" >/dev/null && ninja -C "$SRC/pixman-build-arm64" install >/dev/null
 ok "pixman (aarch64-android)"
 
@@ -69,7 +70,8 @@ rm -rf "$SRC/glib-build-arm64"
 meson setup "$SRC/glib-build-arm64" "$SRC/glib" --prefix="$PREFIX_ARM64" \
   --buildtype=release --cross-file "$CROSS_FILE" \
   -Dtests=false -Dnls=disabled -Dselinux=disabled -Dxattr=false -Dlibmount=disabled \
-  -Dman=false -Dgtk_doc=false -Dsysprof=disabled -Dmultiarch=false >/dev/null
+  -Dman=false -Dgtk_doc=false -Dsysprof=disabled -Dmultiarch=false \
+  -Ddefault_library=static >/dev/null
 ninja -C "$SRC/glib-build-arm64" >/dev/null && ninja -C "$SRC/glib-build-arm64" install >/dev/null
 ok "glib (aarch64-android)"
 

@@ -138,6 +138,31 @@ jobs:
             echo "::error title=APK too small::$SIZE bytes"
             fail=1
           fi
+          # Every dynamic dependency of the shipped .so files must either be an
+          # Android system library or another .so inside the APK. Catches e.g.
+          # libglib-2.0.so / libpixman-1.so going missing when deps are built
+          # shared instead of static (would crash the app at first launch).
+          READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          [ -x "$READELF" ] || READELF=readelf
+          rm -rf /tmp/apk-libs
+          mkdir -p /tmp/apk-libs
+          unzip -o -q "$APK" 'lib/arm64-v8a/*.so' -d /tmp/apk-libs
+          echo "shipped .so files:"
+          ls /tmp/apk-libs/lib/arm64-v8a/
+          SYS='^(libc\.so|libm\.so|libdl\.so|liblog\.so|libz\.so|libGLESv2\.so|libGLESv1_CM\.so|libEGL\.so|libandroid\.so|libjnigraphics\.so|libOpenSLES\.so|libaaudio\.so|libmediandk\.so|libbinder_ndk\.so)$'
+          for so in /tmp/apk-libs/lib/arm64-v8a/*.so; do
+            while IFS= read -r dep; do
+              if printf '%s\n' "$dep" | grep -qE "$SYS"; then
+                continue
+              fi
+              if [ ! -f "/tmp/apk-libs/lib/arm64-v8a/$dep" ]; then
+                echo "::error title=APK missing native dep::$(basename "$so") needs $dep which is not in the APK"
+                fail=1
+              else
+                echo "OK dep: $(basename "$so") -> $dep"
+              fi
+            done < <("$READELF" -d "$so" | awk '/NEEDED/ {gsub(/[][]/, "", $NF); print $NF}')
+          done
           exit $fail
 
       - name: Upload APK
