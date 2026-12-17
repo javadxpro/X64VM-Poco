@@ -6,6 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# bash --noprofile --norc -e -o pipefail for every run step: scripts piped
+# through tee must not mask failures (the green-but-failed step bug).
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # ---------------------------------------------------------------- host tests
   # Full pipeline verification on x86_64: patches, builds, boot tests, M2.

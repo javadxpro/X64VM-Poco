@@ -13,6 +13,7 @@ export AR="$PB/bin/llvm-ar" RANLIB="$PB/bin/llvm-ranlib" NM="$PB/bin/llvm-nm"
 
 # bionic has no librt: QEMU's find_library('rt') probe needs the file to
 # exist in the NDK sysroot (symbols live in libc; the stub is empty).
+mkdir -p "$PREFIX_ARM64/lib"
 [ -f "$PREFIX_ARM64/lib/librt.a" ] || "$PB/bin/llvm-ar" rcs "$PREFIX_ARM64/lib/librt.a"
 for d in "$PB"/sysroot/usr/lib/aarch64-linux-android/*/; do
   cp -f "$PREFIX_ARM64/lib/librt.a" "$d/librt.a" 2>/dev/null || true
