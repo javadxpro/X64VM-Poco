@@ -100,7 +100,7 @@ jobs:
           done
           [ -n "$SDKMANAGER" ] || { echo "::error::sdkmanager not found"; exit 1; }
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install_installed \
+          "$SDKMANAGER" \
             "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" \
             > /tmp/sdkmanager.log 2>&1 || {
               tail -30 /tmp/sdkmanager.log
