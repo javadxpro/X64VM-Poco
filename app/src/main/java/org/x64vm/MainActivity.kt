@@ -20,6 +20,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -269,6 +270,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 ui.post {
                     appendLog(if (started) "[app] VM started" else "[app] start FAILED: ${vm.status()}")
                     running = started
+                    // Keep the screen on while the VM runs: screen-off raises the
+                    // app's oom adj and MIUI/lmkd then kills the big qemu child.
+                    if (started) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     startBtn.isEnabled = !started
                     pauseBtn.isEnabled = started
                     stopBtn.isEnabled = started
@@ -293,6 +297,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     private fun stopVm() {
         vm.stop()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         appendLog("[app] VM stopped")
         running = false
         startBtn.isEnabled = true

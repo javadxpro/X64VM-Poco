@@ -57,6 +57,12 @@ static std::string read_file_tail(const std::string& path, size_t max_bytes) {
   return s;
 }
 
+static long long steady_ms() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
 bool VmRuntime::spawn(std::string* err) {
   const std::string sock = cfg_.work_dir + "/qmp.sock";
   unlink(sock.c_str());
@@ -178,6 +184,10 @@ bool VmRuntime::start(std::string* err) {
   }
   state_ = VmState::Running;
   monitor_exit_ = false;
+  last_rss_kb_ = 0;
+  last_oom_score_ = -1;
+  last_oom_adj_ = -10001;
+  start_steady_ms_.store(steady_ms());
   monitor_ = std::thread(&VmRuntime::monitor_loop, this);
   log_line(log_, "VM started pid=" + std::to_string(pid_.load()));
   return true;
@@ -245,8 +255,26 @@ void VmRuntime::reap_child() {
     qmp_.close();
     if (state_ != VmState::Stopped) {
       state_ = VmState::Failed;
+      std::string msg =
+          "qemu exited prematurely (status " + std::to_string(status) + ")";
+      if (WIFSIGNALED(status)) {
+        int sig = WTERMSIG(status);
+        msg += " = signal " + std::to_string(sig);
+        if (sig == 9)
+            msg += " (SIGKILL from the system: low-memory/process-manager "
+                   "kill — keep the screen on and remove background limits)";
+      } else if (WIFEXITED(status)) {
+        msg += " = exit code " + std::to_string(WEXITSTATUS(status));
+      }
+      long rss = last_rss_kb_.load();
+      if (rss > 0) msg += "; last RSS " + std::to_string(rss / 1024) + " MB";
+      msg += "; oom_score " + std::to_string(last_oom_score_.load()) +
+             " adj " + std::to_string(last_oom_adj_.load());
+      long long t0 = start_steady_ms_.load();
+      if (t0 > 0)
+        msg += "; lived " + std::to_string((steady_ms() - t0) / 1000) + " s";
       std::lock_guard<std::mutex> e(err_mu_);
-      last_error_ = "qemu exited prematurely (status " + std::to_string(status) + ")";
+      last_error_ = msg;
     }
   }
 }
@@ -277,6 +305,36 @@ void VmRuntime::monitor_loop() {
     reap_child();
     VmState s = state_.load();
     if (s == VmState::Failed || s == VmState::Stopped) break;
+    int p = pid_.load();
+    if (p > 0) {
+      // failure forensics: remember the child's last RSS/oom numbers so an
+      // external SIGKILL (system/memory killer) is identifiable after death.
+      char path[64];
+      snprintf(path, sizeof path, "/proc/%d/status", p);
+      if (FILE* f = fopen(path, "r")) {
+        char buf[256];
+        while (fgets(buf, sizeof buf, f)) {
+          if (strncmp(buf, "VmRSS:", 6) == 0) {
+            long kb = 0;
+            if (sscanf(buf + 6, "%ld", &kb) == 1) last_rss_kb_.store(kb);
+            break;
+          }
+        }
+        fclose(f);
+      }
+      snprintf(path, sizeof path, "/proc/%d/oom_score", p);
+      if (FILE* f = fopen(path, "r")) {
+        int v = -1;
+        if (fscanf(f, "%d", &v) == 1) last_oom_score_.store(v);
+        fclose(f);
+      }
+      snprintf(path, sizeof path, "/proc/%d/oom_score_adj", p);
+      if (FILE* f = fopen(path, "r")) {
+        int v = -10001;
+        if (fscanf(f, "%d", &v) == 1) last_oom_adj_.store(v);
+        fclose(f);
+      }
+    }
     // keep qmp responsive: query-status doubles as heartbeat
     if (qmp_.connected() && s == VmState::Running) {
       std::string qerr;

@@ -77,6 +77,11 @@ class VmRuntime {
   std::atomic<int> thermal_level_{0};
   std::atomic<bool> thermal_paused_{false};
   std::atomic<bool> monitor_exit_{false};
+  // failure forensics: last /proc sample of the child (monitor thread)
+  std::atomic<long> last_rss_kb_{0};
+  std::atomic<int> last_oom_score_{-1};
+  std::atomic<int> last_oom_adj_{-10001};
+  std::atomic<long long> start_steady_ms_{0};
   std::string last_error_;
   std::string thermal_action_;
   LogFn log_;
