@@ -73,10 +73,15 @@ bool VmRuntime::spawn(std::string* err) {
     return false;
   }
   if (pid == 0) {
-    // child: own session, die with the app, redirect stdio
+    // child: own session, redirect stdio
     setsid();
-    prctl(PR_SET_PDEATHSIG, SIGKILL);
-    if (getppid() == 1) _exit(1);  // raced with parent death
+    // Do NOT PR_SET_PDEATHSIG here: start() forks from a short-lived Kotlin
+    // worker thread, and Linux fires the death signal when that *thread* exits
+    // (exit.c forget_original_parent → group_send_sig_info), reparenting the
+    // child inside the still-alive app — killing qemu milliseconds after
+    // "VM started" (observed: SIGKILL, lived 0 s, adj 0, silent stderr).
+    // Orphan cleanup on Android: killProcessGroup on app death + stopVm().
+    if (getppid() == 1) _exit(1);  // fork raced with app-process death
     int devnull = open("/dev/null", O_RDWR);
     if (devnull >= 0) {
       dup2(devnull, 0); dup2(devnull, 1);
@@ -261,8 +266,8 @@ void VmRuntime::reap_child() {
         int sig = WTERMSIG(status);
         msg += " = signal " + std::to_string(sig);
         if (sig == 9)
-            msg += " (SIGKILL from the system: low-memory/process-manager "
-                   "kill — keep the screen on and remove background limits)";
+            msg += " (SIGKILL delivered from outside qemu: system killer or "
+                   "parent-thread death — logcat/dmesg names the sender)";
       } else if (WIFEXITED(status)) {
         msg += " = exit code " + std::to_string(WEXITSTATUS(status));
       }
