@@ -273,6 +273,14 @@ void VmRuntime::reap_child() {
       long long t0 = start_steady_ms_.load();
       if (t0 > 0)
         msg += "; lived " + std::to_string((steady_ms() - t0) / 1000) + " s";
+      if (!work_dir_.empty()) {
+        std::string se = read_file_tail(work_dir_ + "/qemu-stderr.log", 400);
+        if (!se.empty()) {
+          for (char& c : se)
+            if (c == '\n') c = '|';
+          msg += "; stderr: " + se;
+        }
+      }
       std::lock_guard<std::mutex> e(err_mu_);
       last_error_ = msg;
     }
