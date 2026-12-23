@@ -273,6 +273,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                     // Keep the screen on while the VM runs: screen-off raises the
                     // app's oom adj and MIUI/lmkd then kills the big qemu child.
                     if (started) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    if (started && isoPath != null) startBootKeyInjector()
                     startBtn.isEnabled = !started
                     pauseBtn.isEnabled = started
                     stopBtn.isEnabled = started
@@ -295,8 +296,36 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
+    // The Windows ISO's cdboot.efi prints "Press any key to boot from CD" and
+    // returns EFI_TIMEOUT when no key can be pressed (there is no on-screen
+    // keyboard yet), which dropped the guest into the UEFI shell. Tap SPACE
+    // periodically until the Windows loader chain appears (bootmgr/winload),
+    // the shell is reached, 3 minutes pass, or the VM stops.
+    @Volatile private var bootKeysOn = false
+    private fun startBootKeyInjector() {
+        if (bootKeysOn) return
+        bootKeysOn = true
+        Thread {
+            val t0 = System.currentTimeMillis()
+            while (bootKeysOn && running) {
+                val fw = try { vm.firmwareLog() } catch (e: Exception) { "" }
+                if (fw.contains("bootmgr") || fw.contains("winload") ||
+                    fw.contains("Internal Shell") ||
+                    System.currentTimeMillis() - t0 > 180_000) break
+                try {
+                    vm.sendKey("spc", true)
+                    Thread.sleep(40)
+                    vm.sendKey("spc", false)
+                } catch (e: Exception) { break }
+                Thread.sleep(1500)
+            }
+            bootKeysOn = false
+        }.start()
+    }
+
     private fun stopVm() {
         vm.stop()
+        bootKeysOn = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         appendLog("[app] VM stopped")
         running = false
