@@ -82,6 +82,7 @@ class VmRuntime {
   std::atomic<int> last_oom_score_{-1};
   std::atomic<int> last_oom_adj_{-10001};
   std::atomic<long long> start_steady_ms_{0};
+  bool boot_tap_down_ = false;  // monitor-thread backup key injector (its own thread only)
   std::string last_error_;
   std::string thermal_action_;
   LogFn log_;

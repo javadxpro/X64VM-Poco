@@ -120,6 +120,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
         screen.holder.addCallback(this)
         installInputForwarding()
+        appendLog("[app] build C (2026-12-23) — auto-key v3")
 
         startBtn.setOnClickListener { startVm() }
         pauseBtn.setOnClickListener { togglePause() }
@@ -278,7 +279,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                     // Keep the screen on while the VM runs: screen-off raises the
                     // app's oom adj and MIUI/lmkd then kills the big qemu child.
                     if (started) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    if (started && isoPath != null) startBootKeyInjector()
+                    if (started) startBootKeyInjector()
                     startBtn.isEnabled = !started
                     pauseBtn.isEnabled = started
                     stopBtn.isEnabled = started
@@ -335,7 +336,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                     d && u
                 } catch (e: Exception) { false }
                 taps++
-                if (taps == 1 || (!ok && taps <= 3)) {
+                if (taps <= 5 || taps % 10 == 0 || !ok) {
                     val m = if (ok) "[app] boot-key: SPACE tap #$taps"
                             else "[app] boot-key: sendKey FAILED (#$taps)"
                     ui.post { appendLog(m) }

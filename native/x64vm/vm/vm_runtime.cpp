@@ -348,6 +348,23 @@ void VmRuntime::monitor_loop() {
         fclose(f);
       }
     }
+    // backup boot-key injection: while the Windows ISO's cdboot.efi prompt is
+    // up, alternate SPACE down/up every tick so a key is always pending when
+    // the prompt reads ConIn (the Kotlin injector may be absent/gated).
+    if (!cfg_.iso_image.empty()) {
+      long long since = steady_ms() - start_steady_ms_.load();
+      if (since >= 0 && since < 180000) {
+        std::string fw = read_file_tail(cfg_.work_dir + "/uefi.log", 4096);
+        bool cdboot = fw.find("cdboot.efi") != std::string::npos;
+        bool done = fw.find("bootmgr") != std::string::npos ||
+                    fw.find("winload") != std::string::npos ||
+                    fw.find("Internal Shell") != std::string::npos;
+        if (cdboot && !done) {
+          boot_tap_down_ = !boot_tap_down_;
+          send_key("spc", boot_tap_down_, nullptr);
+        }
+      }
+    }
     // keep qmp responsive: query-status doubles as heartbeat
     if (qmp_.connected() && s == VmState::Running) {
       std::string qerr;
