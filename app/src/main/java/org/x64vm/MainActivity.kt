@@ -299,27 +299,49 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     // The Windows ISO's cdboot.efi prints "Press any key to boot from CD" and
     // returns EFI_TIMEOUT when no key can be pressed (there is no on-screen
     // keyboard yet), which dropped the guest into the UEFI shell. Tap SPACE
-    // periodically until the Windows loader chain appears (bootmgr/winload),
-    // the shell is reached, 3 minutes pass, or the VM stops.
+    // every second until the Windows loader chain appears (bootmgr/winload),
+    // the shell is reached, 3 minutes pass, or the VM stops. The first tap and
+    // any failure are logged on screen so a screenshot proves the injector ran.
     @Volatile private var bootKeysOn = false
+    @Volatile private var bootKeysSeq = 0
     private fun startBootKeyInjector() {
         if (bootKeysOn) return
         bootKeysOn = true
+        val seq = ++bootKeysSeq
         Thread {
             val t0 = System.currentTimeMillis()
+            var taps = 0
+            var reason: String? = null
             while (bootKeysOn && running) {
                 val fw = try { vm.firmwareLog() } catch (e: Exception) { "" }
-                if (fw.contains("bootmgr") || fw.contains("winload") ||
-                    fw.contains("Internal Shell") ||
-                    System.currentTimeMillis() - t0 > 180_000) break
-                try {
-                    vm.sendKey("spc", true)
+                if (fw.contains("bootmgr") || fw.contains("winload")) {
+                    reason = "Windows loader seen"; break
+                }
+                if (fw.contains("Internal Shell")) {
+                    reason = "UEFI shell reached"; break
+                }
+                if (System.currentTimeMillis() - t0 > 180_000) {
+                    reason = "180s limit"; break
+                }
+                val ok = try {
+                    val d = vm.sendKey("spc", true)
                     Thread.sleep(40)
-                    vm.sendKey("spc", false)
-                } catch (e: Exception) { break }
-                Thread.sleep(1500)
+                    val u = vm.sendKey("spc", false)
+                    d && u
+                } catch (e: Exception) { false }
+                taps++
+                if (taps == 1 || (!ok && taps <= 3)) {
+                    val m = if (ok) "[app] boot-key: SPACE tap #$taps"
+                            else "[app] boot-key: sendKey FAILED (#$taps)"
+                    ui.post { appendLog(m) }
+                }
+                Thread.sleep(1000)
             }
-            bootKeysOn = false
+            if (reason != null) {
+                val m = "[app] boot-key: stop — $reason after $taps taps"
+                ui.post { appendLog(m) }
+            }
+            if (bootKeysSeq == seq) bootKeysOn = false
         }.start()
     }
 
