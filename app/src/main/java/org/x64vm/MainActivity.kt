@@ -50,6 +50,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var isoBtn: Button
     private lateinit var diskBtn: Button
 
+    // persistent [app] lines + last firmware tail: logView is re-rendered from
+    // both so the 1 Hz firmware refresh can no longer wipe app diagnostics.
+    private val appLines = ArrayDeque<String>()
+    private var fwTail = ""
+
     private val ui = Handler(Looper.getMainLooper())
     private var lastBitmap: Bitmap? = null
     private var thermalManager: PowerManager? = null
@@ -470,7 +475,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                     val diskNote = if (blocks.contains("disk.qcow2")) " · disk✓" else ""
                     statusView.text = "state: $st$diskNote"
                     val tail = vm.firmwareLog()
-                    if (tail.isNotEmpty()) logView.text = "firmware log:\n" + tail.takeLast(1500)
+                    if (tail.isNotEmpty()) {
+                        fwTail = tail.takeLast(1500)
+                        renderLog()
+                    }
                 }
                 ui.postDelayed(this, 1000)
             }
@@ -484,7 +492,19 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         catch (t: Throwable) { Log.w(TAG, "thermal listener unavailable", t) }
     }
 
-    private fun appendLog(line: String) { logView.append(line + "\n") }
+    private fun appendLog(line: String) {
+        appLines.addLast(line)
+        while (appLines.size > 15) appLines.removeFirst()
+        renderLog()
+    }
+
+    // Render app diagnostics ABOVE the firmware tail. Before this, appendLog
+    // wrote into logView and pollStatus overwrote the whole view every second,
+    // so every "[app]" line (VM started, boot-key taps, failures) vanished
+    // within 1 s and was never visible in a screenshot.
+    private fun renderLog() {
+        logView.text = appLines.joinToString("\n") + "\n\nfirmware log:\n" + fwTail
+    }
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     override fun surfaceCreated(holder: SurfaceHolder) {}
